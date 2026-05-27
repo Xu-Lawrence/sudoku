@@ -226,14 +226,11 @@
   .cell[data-row="6"] { border-top: 2px solid var(--ink); }
   .cell[data-row="8"] { border-bottom: 2px solid var(--ink); }
 
-  .cell.given { background: var(--given-bg); color: var(--given-text); font-weight: 500; cursor: default; }
+  .cell.given { background: var(--paper); color: var(--given-text); font-weight: 700; cursor: default; }
   .cell.selected { background: #e8f4fd; }
-  .cell.same-num { background: #ddf0e6; }
-  .cell.related  { background: #f5f3ef; }
   .cell.error    { background: var(--error-bg); color: var(--accent) !important; font-weight: 700; }
   .cell:not(.given) { color: var(--user-text); font-weight: 700; }
-  .cell.given.selected { background: #d5e8f8; }
-  .cell.given.related  { background: #ece9e3; }
+  .cell.given.selected { background: #e8f4fd; }
 
   /* ── Numpad ── */
   .numpad {
@@ -261,15 +258,6 @@
   .num-key:active:not(.exhausted) { transform: scale(0.95); }
   .num-key.erase { font-size: 0.7rem; color: var(--ink-muted); }
 
-  /* grayed out when all 9 of that number are placed */
-  .num-key.exhausted {
-    color: #ccc;
-    border-color: #ece9e3;
-    background: #f8f7f4;
-    cursor: default;
-    text-decoration: line-through;
-    text-decoration-color: #ccc;
-  }
 
   /* ── Status bar ── */
   .status-bar {
@@ -714,10 +702,7 @@
     line-height: 1;
   }
   /* cell that has notes shouldn't use big font */
-  .cell.has-notes {
-    font-size: 0;
-    color: transparent;
-  }
+  .cell.has-notes { font-size: 0; color: transparent; }
 </style>
 </head>
 <body>
@@ -999,44 +984,36 @@ function buildBoard() {
 
 function applyHighlights() {
   const cells = document.querySelectorAll('.cell');
-  cells.forEach(c => c.classList.remove('selected', 'related', 'same-num', 'error'));
+  cells.forEach(c => c.classList.remove('selected', 'error'));
 
   const sel = state.selected;
   if (sel === null) return;
 
   const { row, col } = sel;
-  const selVal = state.puzzle[row][col] || state.userGrid[row][col];
-  const boxR = Math.floor(row / 3) * 3;
-  const boxC = Math.floor(col / 3) * 3;
 
   cells.forEach(c => {
     const r = +c.dataset.row, cl = +c.dataset.col;
-    const val = state.puzzle[r][cl] || state.userGrid[r][cl];
     const isSelected = r === row && cl === col;
-    const isRelated = r === row || cl === col || (r >= boxR && r < boxR+3 && cl >= boxC && cl < boxC+3);
-    const isSame = selVal && val === selVal && !isSelected;
     const isError = !state.puzzle[r][cl] && state.userGrid[r][cl] !== 0 && state.userGrid[r][cl] !== state.solution[r][cl];
 
     if (isError) c.classList.add('error');
     else if (isSelected) c.classList.add('selected');
-    else if (isSame) c.classList.add('same-num');
-    else if (isRelated) c.classList.add('related');
   });
 }
 
 function updateCell(row, col) {
   const cell = document.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
   if (!cell) return;
+  // Given cells are set once in buildBoard and never need updating
+  if (state.puzzle[row][col] !== 0) return;
   const val = state.userGrid[row][col];
   const cellNotes = state.notes[row][col];
 
   if (val !== 0) {
-    // confirmed number wins over notes
     cell.innerHTML = '';
-    cell.textContent = val;
     cell.classList.remove('has-notes');
+    cell.textContent = val;
   } else if (cellNotes && cellNotes.size > 0) {
-    // render pencil-mark grid
     cell.innerHTML = '';
     cell.classList.add('has-notes');
     const grid = document.createElement('div');
@@ -1050,8 +1027,8 @@ function updateCell(row, col) {
     cell.appendChild(grid);
   } else {
     cell.innerHTML = '';
-    cell.textContent = '';
     cell.classList.remove('has-notes');
+    cell.textContent = '';
   }
   applyHighlights();
 }
@@ -1154,11 +1131,15 @@ function buildNumpad() {
 }
 
 function countPlaced(num) {
+  // Count cells where num is correctly on the board (given OR user-entered correctly)
   let count = 0;
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
-      const val = state.puzzle[r][c] || state.userGrid[r][c];
-      if (val === num) count++;
+      if (state.puzzle[r][c] === num) {
+        count++; // given
+      } else if (state.userGrid[r][c] === num && state.solution[r][c] === num) {
+        count++; // correctly placed by user
+      }
     }
   }
   return count;
